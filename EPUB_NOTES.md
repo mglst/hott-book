@@ -109,6 +109,13 @@ Files:
   until "input stack size" is exceeded (raising `stack_size` does not help). `hott-epub.tex`
   clears it with `\AtBeginDocument{\everycr{}}`; harmless on older TeX Live. Skipping
   colortbl entirely does not work (tex4ht's array support then fails on the first tabular).
+- **Copy-paste gets hard line breaks.** tex4ht copies TeX's own line breaks into the XHTML as
+  raw newlines mid-sentence. `postprocess.py` (`FIXES`) turns a newline that follows text, or
+  a closing tag before text, into a space; newlines between two tags are left alone.
+- **Line break between a quote mark and the formula it quotes.** `<math>` is an atomic inline, so
+  browsers may break right before it. `postprocess.py` wraps quote + formula (+ closing quote or
+  apostrophe) in `<span style='white-space:nowrap'>`. A U+2060 word joiner does *not* work in
+  Chrome (tested); the nowrap span does.
 - `<math>` needs `xmlns` in XHTML: `\Configure{math-xmlns}`.
 - `\raisebox` → `\hbox` (calc expression in hlevels.tex; xy-pic needs live catcodes).
 - `\vcenter` must **not** be redefined: tabular/aligned use it internally. A stray

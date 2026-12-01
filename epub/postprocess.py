@@ -10,11 +10,27 @@ import re
 import sys
 import zipfile
 
+# One <math> element, not crossing into the next one.
+MATH = r"<math\b(?:(?!</math>).)*</math>"
+# A formula with an opening quote before it (an HTML comment from tex4ht may sit
+# in between) and/or a closing quote or apostrophe after it.
+QUOTED_MATH = re.compile(
+    r"([“‘](?:<!--[^>]*?-->)?" + MATH + r"[”’]?|" + MATH + r"[”’])", re.S)
+
 FIXES = [
     # make4ht's mathmlfixes DOM filter adds an empty rowlines attribute to
     # every aligned environment without horizontal rules; empty is invalid.
     (re.compile(r"""\s+rowlines=(['"])\1"""), ""),
-]
+    # tex4ht copies TeX's line breaks into the XHTML as raw newlines
+    # ("loosely than\nanything"). Browsers/e-readers collapse them, but
+    # copy-paste can keep them as hard breaks, so we strip them:
+    # replace any newline directly following text by a space.
+    (re.compile(r"(?<=[^>\s])[ \t]*\n[ \t]*"), " "),
+    # Same, for a newline that follows a closing tag but precedes text ("</a>\nword").
+    (re.compile(r"(?<=>)[ \t]*\n[ \t]*(?=[^<\s])"), " "),
+    # A line must not break between a quote mark and the formula it quotes:
+    # <math> is an atomic inline, so browsers allow a break right before it.
+    (QUOTED_MATH, r"<span style='white-space:nowrap'>\1</span>"),]
 
 
 IMG_SVG = re.compile(r"""<img\b[^>]*?\bsrc=(['"])(hott-epub\d+x\.svg)\1[^>]*?/>""")
