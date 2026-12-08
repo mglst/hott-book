@@ -30,8 +30,11 @@ FIXES = [
     (re.compile(r"(?<=>)[ \t]*\n[ \t]*(?=[^<\s])"), " "),
     # A line must not break between a quote mark and the formula it quotes:
     # <math> is an atomic inline, so browsers allow a break right before it.
-    (QUOTED_MATH, r"<span style='white-space:nowrap'>\1</span>"),]
-
+    (QUOTED_MATH, r"<span style='white-space:nowrap'>\1</span>"),
+    # Nav labels use \texorpdfstring's PDF-string argument; inputenc leaves its
+    # internal token "\u8:Π" (+ the space TeX adds after it) in the output.
+    (re.compile(r"\\u8:(\S)\s?"), r"\1"),
+]
 
 IMG_SVG = re.compile(r"""<img\b[^>]*?\bsrc=(['"])(hott-epub\d+x\.svg)\1[^>]*?/>""")
 ALT = re.compile(r"""\balt=(['"])(.*?)\1""", re.S)
@@ -64,12 +67,14 @@ def inline_svg(oebps, name, alt):
     svg = svg.replace("<svg ", f"<svg fill='currentColor' role='img' aria-label='{label}' class='diagram' ", 1)
     return svg.strip()
 
+def apply_fixes(text):
+    for pattern, repl in FIXES:
+        text = pattern.sub(repl, text)
+    return text
 
 def fix_xhtml(path, inlined):
     text = path.read_text(encoding="utf-8")
-    new = text
-    for pattern, repl in FIXES:
-        new = pattern.sub(repl, new)
+    new = apply_fixes(text)
 
     def repl(m):
         alt = ALT.search(m.group(0))
@@ -121,6 +126,8 @@ def main():
     for path in oebps.glob("*.xhtml"):
         if fix_xhtml(path, inlined):
             svg_docs.add(path.name)
+    ncx = oebps / "hott-epub.ncx"
+    ncx.write_text(apply_fixes(ncx.read_text(encoding="utf-8")), encoding="utf-8")
     fix_opf(oebps / "content.opf", svg_docs, inlined)
     for name in inlined:
         (oebps / name).unlink()
