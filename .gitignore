@@ -614,3 +614,4 @@ hott-arxiv.tar.gz
 # EPUB build (build-epub.sh): intermediates live in build/epub/; final epub in the root
 build/
 hott-epub.epub
+/epub/node_modules/

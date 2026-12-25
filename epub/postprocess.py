@@ -5,8 +5,12 @@ These run after all make4ht/tex4ebook filters, so they see the final markup.
 
 Usage: postprocess.py hott-epub-epub3 hott-epub.epub
 """
+import functools
+import json
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import zipfile
 
@@ -17,7 +21,38 @@ MATH = r"<math\b(?:(?!</math>).)*</math>"
 QUOTED_MATH = re.compile(
     r"([“‘](?:<!--[^>]*?-->)?" + MATH + r"[”’]?|" + MATH + r"[”’])", re.S)
 
+MINUS_ONE = "<mrow><mo>−</mo><mn>1</mn></mrow>"
+# A sub/superscript or accent whose base is bare text, e.g.
+# <msub><mrow>⋅</mrow><mrow>1</mrow></msub>.
+BARE_SCRIPT = (r"<(?:msub|mover)\b[^>]*><mrow[^>]*>[^<]*</mrow>"
+               r"(?:<mrow[^>]*>[^<]*</mrow>|<mo\b[^>]*>[^<]*</mo>)</(?:msub|mover)>\s*")
+
+
+def token(m):
+    """Wrap the bare text of an <mrow> in <mi>, <mn> or <mo>."""
+    text = m.group(2).strip()
+    tag = "mi" if text.isalpha() else "mn" if text.isdigit() else "mo"
+    return f"{m.group(1)}<{tag}>{text}</{tag}></mrow>"
+
+
+def unwrap_script(m):
+    """Fix a symbol that tex4ht nested inside <mi> or <mo>.
+
+    Those may only contain text. Where the symbol was inverted, the ^{-1} also
+    came out as plain text ("f₀−1").
+    """
+    inner = re.sub(r"(<mrow[^>]*>)([^<]+)</mrow>", token, m.group(1)).strip()
+    if m.group(2):
+        return f"<msup><mrow>{inner}</mrow>{MINUS_ONE}</msup>"
+    return inner
+
+
 FIXES = [
+    (re.compile(rf"<(?:mi|mo)\b[^>]*>\s*((?:{BARE_SCRIPT})+)(−1)?\s*</(?:mi|mo)>"), unwrap_script),
+    # More inverses that lost their superscript: "p−1" and "(–)−1".
+    (re.compile(r"<mi>(\w)−1</mi>"), rf"<msup><mi>\1</mi>{MINUS_ONE}</msup>"),
+    (re.compile(r"<mstyle([^>]*)>\s*\(((?:(?!</?math\b|\().)*?)\)−1\s*</mstyle>", re.S),
+     rf"<msup><mstyle\1><mo stretchy='false'>(</mo>\2<mo stretchy='false'>)</mo></mstyle>{MINUS_ONE}</msup>"),
     # make4ht's mathmlfixes DOM filter adds an empty rowlines attribute to
     # every aligned environment without horizontal rules; empty is invalid.
     (re.compile(r"""\s+rowlines=(['"])\1"""), ""),
@@ -101,6 +136,60 @@ def wrap_display(m):
     return re.sub(r"<td>(.*?)</td>", r"<th>\1</th>", table, count=1, flags=re.S)
 
 
+# Displays narrower than this (in em) fit any page at a normal text size.
+ALWAYS_FITS = 10
+# MathJax's widths are typically 4% over WebKit's, but sometimes a little under.
+MARGIN = 1.03
+# Room for the equation number, e.g. "(10.1.12)".
+NUMBER_EM = 5
+
+
+@functools.cache
+def can_measure():
+    """Whether Node.js and MathJax are there; warn once if not."""
+    installed = pathlib.Path(__file__).with_name("node_modules").joinpath("mathjax-full").is_dir()
+    if installed and shutil.which("node"):
+        return True
+    print("postprocess.py: wide formulas will not shrink to fit the page.\n"
+          "  That needs Node.js and `npm ci --prefix epub`.", file=sys.stderr)
+    return False
+
+
+def math_widths(formulas):
+    """Natural widths of MathML formulas in em, or None where unknown."""
+    if not formulas or not can_measure():
+        return [None] * len(formulas)
+    script = pathlib.Path(__file__).with_name("math-widths.js")
+    run = subprocess.run(["node", str(script)], input=json.dumps(formulas),
+                         encoding="utf-8", stdout=subprocess.PIPE, check=True)
+    return json.loads(run.stdout)
+
+
+def fit_displays(text):
+    """Let wide displayed formulas shrink to the width of the page.
+
+    CSS knows the page width (100cqw) but not the formula's, so supply that.
+    Reading systems without container units ignore the rule.
+    """
+    tables = re.compile(r"<table class='equation(?:-star)? display'.*?</table>", re.S)
+    # Diagrams are images; MathJax can't measure them.
+    found = [t for t in tables.findall(text) if "<img" not in t]
+    widths = iter(math_widths([re.search(MATH, t, re.S).group(0) for t in found]))
+
+    def fit(m):
+        table = m.group(0)
+        if "<img" in table:
+            return table
+        em = next(widths)
+        if em is None or em < ALWAYS_FITS:
+            return table
+        room = f"97cqw - {NUMBER_EM}em" if "eq-no" in table else "97cqw"
+        size = f"clamp(0.6em, calc(({room}) / {em * MARGIN:.1f}), 1em)"
+        return f"<div class='fit'>{table.replace('<th>', f'<th style="font-size:{size}">', 1)}</div>"
+
+    return tables.sub(fit, text)
+
+
 def fix_xhtml(path, inlined):
     text = path.read_text(encoding="utf-8")
     new = apply_fixes(text)
@@ -111,6 +200,7 @@ def fix_xhtml(path, inlined):
         return inline_svg(path.parent, m.group(2), " ".join(alt.group(2).split()) if alt else "")
 
     new = DISPLAY.sub(wrap_display, new)
+    new = fit_displays(new)
     new = IMG_SVG.sub(repl, new)
     if new != text:
         path.write_text(new, encoding="utf-8")

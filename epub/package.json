@@ -1,0 +1,8 @@
+{
+  "name": "hott-epub-tools",
+  "private": true,
+  "description": "Measures formula widths for the EPUB build; see EPUB_NOTES.md",
+  "dependencies": {
+    "mathjax-full": "3.2.2"
+  }
+}

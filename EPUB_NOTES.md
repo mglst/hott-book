@@ -109,6 +109,11 @@ Files:
   breaks, `postprocess.py` replaces tex4ht's over-spaced `\big` delimiters, and every
   display goes in a `<th>`. Books opens only `img`, `image` and `table` elements on tap, never
   scrolls sideways, and caps the width of every `<td>`, but not of `<th>`.
+  Wide displays also shrink to the page, down to 60%: `fit_displays` writes each formula's
+  width into a `cqw` font size. MathJax supplies the widths (`epub/math-widths.js`). This is
+  optional and needs Node.js and `npm ci --prefix epub`; without them nothing shrinks.
+- **Lost inverses.** `\opp` of a subscripted or bracketed term came out as plain text
+  ("f₀−1"), and symbols such as `\ct_1` were nested in `<mo>`. See `FIXES` in `postprocess.py`.
 - **Empty `\mathopen{}`/`\mathclose{}`** (spacing idiom in `\trunc`, `\pairr`, ...)
   become empty `<mo>` that swallow following elements, so the .cfg drops the empty ones.
   `\tproj` is overridden so it doesn't emit an empty `^{}` (double superscript with `\cd{A}^{..}`).
@@ -152,6 +157,12 @@ Files:
   not as subscripts.
 - Apple Books (macOS) shows text and math correctly. The inlined-SVG dark-mode fix is not yet
   confirmed on a device.
+
+## Status (2026-12-25)
+
+- epubcheck is down to 17 errors.
+- At 322px (a phone in Apple Books) 56 of 1296 displays are still too wide: 24 diagrams, 23
+  formulas at the 60% floor, and 9 whose width was underestimated. Tapping opens them.
 
 ## Status (2026-11-23)
 
