@@ -21,6 +21,12 @@ FIXES = [
     # make4ht's mathmlfixes DOM filter adds an empty rowlines attribute to
     # every aligned environment without horizontal rules; empty is invalid.
     (re.compile(r"""\s+rowlines=(['"])\1"""), ""),
+    # tex4ht writes \big( etc. as a fence pair with an empty body and an empty
+    # partner. The empty parts take up operator spacing, which made displays
+    # much too wide. Use one stretched <mo>.
+    (re.compile(r"<mstyle mathsize='([\d.]+em)'>\s*<mrow>\s*<mo fence='true' form='prefix'>([^<]+)</mo>"
+                r"\s*<mrow>\s*</mrow>\s*<mo fence='true' form='postfix'>\s*</mo>\s*</mrow>\s*</mstyle>"),
+     r"<mo fence='true' stretchy='true' symmetric='true' minsize='\1' maxsize='\1' lspace='0em' rspace='0em'>\2</mo>"),
     # tex4ht copies TeX's line breaks into the XHTML as raw newlines
     # ("loosely than\nanything"). Browsers/e-readers collapse them, but
     # copy-paste can keep them as hard breaks, so we strip them:
@@ -72,6 +78,29 @@ def apply_fixes(text):
         text = pattern.sub(repl, text)
     return text
 
+DISPLAY = re.compile(
+    r"""(?P<table><table class=(['"])equation(?:-star)?\2.*?</table>)"""
+    r"""|<math\b[^>]*\bdisplay=(['"])block\3.*?</math>""", re.S)
+
+
+def wrap_display(m):
+    """Put a displayed formula in a table header cell.
+
+    Apple Books opens an element full screen on tap only if it is an image or
+    a table, and it never scrolls sideways, so this is the only way to read a
+    formula wider than the page. Books also caps the width of every <td>
+    (`td { max-width: ... !important }`), which cuts wide formulas off; it
+    leaves <th> alone.
+    """
+    table = m.group("table")
+    if not table:
+        return (f"<table class='equation-star display' role='presentation'>"
+                f"<tr><th>{m.group(0)}</th></tr></table>")
+    table = re.sub(r"class=(['\"])(equation(?:-star)?)\1", r"class='\2 display' role='presentation'", table, count=1)
+    # Only the formula's cell, not the equation number's.
+    return re.sub(r"<td>(.*?)</td>", r"<th>\1</th>", table, count=1, flags=re.S)
+
+
 def fix_xhtml(path, inlined):
     text = path.read_text(encoding="utf-8")
     new = apply_fixes(text)
@@ -81,6 +110,7 @@ def fix_xhtml(path, inlined):
         inlined.add(m.group(2))
         return inline_svg(path.parent, m.group(2), " ".join(alt.group(2).split()) if alt else "")
 
+    new = DISPLAY.sub(wrap_display, new)
     new = IMG_SVG.sub(repl, new)
     if new != text:
         path.write_text(new, encoding="utf-8")
@@ -107,6 +137,33 @@ def fix_opf(opf, svg_docs, inlined):
     opf.write_text(text, encoding="utf-8")
 
 
+BLACK_BORDER = re.compile(r"(\bsolid\s+)(?:black|#000(?:000)?)\b")
+
+
+# booktabs rules, set on table rows.
+ROW_RULE = re.compile(r"^(tr#TBL-\d+-\d+-) \{(border-(?:top|bottom)):([\d.]+em)", re.M)
+
+
+def fix_css(path):
+    """Draw rules and boxes in the text colour, and table rules on cells.
+
+    tex4ht (\\hline, \\fbox, ...) and its booktabs support hardcode black
+    borders, which are nearly invisible on a dark reader theme. WebKit does
+    not draw collapsed borders thinner than about 0.7px on 3x screens, so the rule under the
+    header row vanished when Apple Books shrank a table to fit the screen. Use
+    separate borders on the cells, at least 1px thick.
+    """
+    text = path.read_text(encoding="utf-8")
+    text = BLACK_BORDER.sub(r"\1currentColor", text)
+    text = ROW_RULE.sub(r"\1 > td {\2:max(1px, \3)", text)
+    text = text.replace("table.tabular{border-collapse: collapse;", "table.tabular{border-collapse: separate;")
+    # `black solid`/`solid 1px black` orderings would slip past the pattern.
+    left = re.findall(r"border[^;}]*(?:\bblack\b|#000\b)[^;}]*", text)
+    if left:
+        sys.exit(f"{path}: hardcoded black borders remain: {left[:3]}")
+    path.write_text(text, encoding="utf-8")
+
+
 def rezip(src, out):
     out.unlink(missing_ok=True)
     with zipfile.ZipFile(out, "w") as z:
@@ -122,6 +179,8 @@ def rezip(src, out):
 def main():
     src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     oebps = src / "OEBPS"
+    for path in oebps.glob("*.css"):
+        fix_css(path)
     inlined, svg_docs = set(), set()
     for path in oebps.glob("*.xhtml"):
         if fix_xhtml(path, inlined):

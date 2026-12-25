@@ -100,6 +100,15 @@ Files:
   `postprocess.py` inlines every diagram SVG, drawing black as `currentColor`, removes
   dvisvgm's white page-background rect (from main.tex's `\pagecolor{white}`; `\nopagecolor`
   breaks dvisvgm), prefixes glyph ids per file, and declares `properties="svg"` in the OPF.
+- **Table rules in dark mode.** tex4ht hardcodes black borders; `postprocess.py` (`fix_css`)
+  uses `currentColor`.
+- **Header rule missing in Apple Books' full-screen table view.** WebKit does not draw
+  collapsed borders thinner than about 0.7px on 3x screens (iOS 18.6 and 26.5), and Books shrinks wide
+  tables to fit. `fix_css` uses separate cell borders, at least 1px thick.
+- **Wide displays cut off on phones.** `hott-epub.tex` enables the book's `\narrowbreak`
+  breaks, `postprocess.py` replaces tex4ht's over-spaced `\big` delimiters, and every
+  display goes in a `<th>`. Books opens only `img`, `image` and `table` elements on tap, never
+  scrolls sideways, and caps the width of every `<td>`, but not of `<th>`.
 - **Empty `\mathopen{}`/`\mathclose{}`** (spacing idiom in `\trunc`, `\pairr`, ...)
   become empty `<mo>` that swallow following elements, so the .cfg drops the empty ones.
   `\tproj` is overridden so it doesn't emit an empty `^{}` (double superscript with `\cd{A}^{..}`).

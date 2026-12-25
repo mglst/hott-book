@@ -13,6 +13,14 @@
 \input{opt-no-bastard}
 \input{opt-color}
 \input{opt-letter}
+% The book marks where wide displays may break on narrow pages; opt-letter
+% ignores those marks. Phones are narrow, so use the breaks, as in
+% opt-ebook-narrow.tex.
+\renewcommand{\narrowbreak}{\\}
+\renewcommand{\narrowamp}{&}
+\renewcommand{\narrowequation}[1]{\begin{equation*}#1\end{equation*}}
+\renewenvironment{narrowmultline*}{\csname multline*\endcsname}{\csname endmultline*\endcsname}
+\renewenvironment{narrowmultline}{\csname multline\endcsname}{\csname endmultline\endcsname}
 \def\OPThalftorus{torus-lores-bw}
 \let\OPTfrontimage=\OPTlofrontimage
 \let\OPTbackimage=\OPTlobackimage
