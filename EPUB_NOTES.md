@@ -144,6 +144,10 @@ Files:
   unnumbered introduction.
 - TOC: Notes/Exercises were double-listed and Bibliography/Index were fake `part`
   entries; both broke NCX nesting. Overridden in the .cfg.
+- **XML error in Apple Books' contents panel.** Books breaks a contents entry whose title has both
+  markup and a `<` (section 8.3): it pastes the title into an XHTML page without escaping the `<`.
+  Either one alone is fine. `postprocess.py` (`plain_nav`) removes tex4ht's font `<span>`s from the
+  titles in the navigation page. Reported to Apple as FB26125959.
 - make4ht's char table has U+207F shcode=14 (should be 110), which puts 0x0e in a section
   id. Patched in the .mk4.
 - `Make:match` commands receive a *filename*; wrap string transforms with

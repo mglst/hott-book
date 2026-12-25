@@ -182,9 +182,22 @@ def fit_displays(text):
     return tables.sub(fit, text)
 
 
+NAV_TOC = re.compile(r"""<nav\b[^>]*\bepub:type=(['"])toc\1.*?</nav>""", re.S)
+
+
+def plain_nav(m):
+    """Drop the font <span>s from the titles in the navigation page.
+
+    When a title contains both markup and a "<", Apple Books' contents panel
+    pastes it into an XHTML page without escaping the "<", and shows an XML
+    error instead of the title (section 8.3).
+    """
+    return re.sub(r"</?span\b[^>]*>", "", m.group(0))
+
+
 def fix_xhtml(path, inlined):
     text = path.read_text(encoding="utf-8")
-    new = apply_fixes(text)
+    new = NAV_TOC.sub(plain_nav, apply_fixes(text))
 
     def repl(m):
         alt = ALT.search(m.group(0))
