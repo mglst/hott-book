@@ -148,6 +148,9 @@ Files:
   markup and a `<` (section 8.3): it pastes the title into an XHTML page without escaping the `<`.
   Either one alone is fine. `postprocess.py` (`plain_nav`) removes tex4ht's font `<span>`s from the
   titles in the navigation page. Reported to Apple as FB26125959.
+- **Cover.** `postprocess.py` (`add_cover`) adds `epub/cover.jpg` and declares it as the cover. It is
+  `hott-cover.png` scaled to 1600px wide and converted from Adobe RGB to sRGB, which keeps the EPUB
+  small. `opt-no-cover` stays, because the LaTeX cover depends on a fixed page size.
 - make4ht's char table has U+207F shcode=14 (should be 110), which puts 0x0e in a section
   id. Patched in the .mk4.
 - `Make:match` commands receive a *filename*; wrap string transforms with

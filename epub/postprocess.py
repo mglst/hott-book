@@ -14,6 +14,9 @@ import subprocess
 import sys
 import zipfile
 
+# hott-cover.png, scaled to 1600px wide and converted from Adobe RGB to sRGB.
+COVER = pathlib.Path(__file__).with_name("cover.jpg")
+
 # One <math> element, not crossing into the next one.
 MATH = r"<math\b(?:(?!</math>).)*</math>"
 # A formula with an opening quote before it (an HTML comment from tex4ht may sit
@@ -232,6 +235,26 @@ def fix_opf(opf, svg_docs, inlined):
     opf.write_text(text, encoding="utf-8")
 
 
+def add_cover(oebps):
+    """Add the cover image and declare it, for readers' library thumbnails.
+
+    `properties` is the EPUB 3 marker; the <meta> is the EPUB 2 convention,
+    which some readers still use.
+    """
+    shutil.copyfile(COVER, oebps / COVER.name)
+    opf = oebps / "content.opf"
+    text = opf.read_text(encoding="utf-8")
+    for old, new in (
+        ("</metadata>", "<meta name='cover' content='cover-image'/></metadata>"),
+        ("</manifest>", f"<item id='cover-image' href='{COVER.name}' "
+                        "media-type='image/jpeg' properties='cover-image'/></manifest>"),
+    ):
+        if text.count(old) != 1:
+            sys.exit(f"{opf}: expected exactly one {old}")
+        text = text.replace(old, new)
+    opf.write_text(text, encoding="utf-8")
+
+
 BLACK_BORDER = re.compile(r"(\bsolid\s+)(?:black|#000(?:000)?)\b")
 
 
@@ -283,6 +306,7 @@ def main():
     ncx = oebps / "hott-epub.ncx"
     ncx.write_text(apply_fixes(ncx.read_text(encoding="utf-8")), encoding="utf-8")
     fix_opf(oebps / "content.opf", svg_docs, inlined)
+    add_cover(oebps)
     for name in inlined:
         (oebps / name).unlink()
     rezip(src, out)
