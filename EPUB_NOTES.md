@@ -85,7 +85,9 @@ Files:
   unwraps `\mathord{..}` etc. around scripts (they otherwise produce `<mi><msup>`),
   and turns `\ensuremath{X}\xspace` into `\hottmath{X}`. The `\xspace` token sat
   between a subscript and a superscript and broke tex4ht's msubsup lookahead.
-  `\hottmath` must be `\protected` (alignment cells).
+  `\hottmath` must be `\protected` (alignment cells). It also repeats aliases such as
+  `\let\rev\opp`, which would otherwise keep the old definition: `\rev`, `\apfunc`,
+  `\apdfunc`, `\hfiber` and `\ntypeU` used to lose their scripts.
 - **Flat MathML after any image.** html-mml.4ht's IMG config pauses math
   classification for alt text and never resumes. The .cfg redefines IMG without the pause.
 - **Diagrams invisible.** tex4ht wraps in-math images in `<semantics><annotation-xml>`,
@@ -112,8 +114,9 @@ Files:
   Wide displays also shrink to the page, down to 60%: `fit_displays` writes each formula's
   width into a `cqw` font size. MathJax supplies the widths (`epub/math-widths.js`). This is
   optional and needs Node.js and `npm ci --prefix epub`; without them nothing shrinks.
-- **Lost inverses.** `\opp` of a subscripted or bracketed term came out as plain text
-  ("f₀−1"), and symbols such as `\ct_1` were nested in `<mo>`. See `FIXES` in `postprocess.py`.
+- **Symbols nested in `<mo>`.** tex4ht puts all of `\mathbin{\ct_1}` or
+  `\mathrel{\widetilde{\in}}` in one `<mo>`, which may only contain text. The first entry of
+  `FIXES` in `postprocess.py` unwraps it.
 - **Empty `\mathopen{}`/`\mathclose{}`** (spacing idiom in `\trunc`, `\pairr`, ...)
   become empty `<mo>` that swallow following elements, so the .cfg drops the empty ones.
   `\tproj` is overridden so it doesn't emit an empty `^{}` (double superscript with `\cd{A}^{..}`).

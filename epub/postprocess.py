@@ -21,7 +21,6 @@ MATH = r"<math\b(?:(?!</math>).)*</math>"
 QUOTED_MATH = re.compile(
     r"([“‘](?:<!--[^>]*?-->)?" + MATH + r"[”’]?|" + MATH + r"[”’])", re.S)
 
-MINUS_ONE = "<mrow><mo>−</mo><mn>1</mn></mrow>"
 # A sub/superscript or accent whose base is bare text, e.g.
 # <msub><mrow>⋅</mrow><mrow>1</mrow></msub>.
 BARE_SCRIPT = (r"<(?:msub|mover)\b[^>]*><mrow[^>]*>[^<]*</mrow>"
@@ -38,21 +37,14 @@ def token(m):
 def unwrap_script(m):
     """Fix a symbol that tex4ht nested inside <mi> or <mo>.
 
-    Those may only contain text. Where the symbol was inverted, the ^{-1} also
-    came out as plain text ("f₀−1").
+    Those may only contain text, but tex4ht wraps all of \\mathbin{\\ct_1} or
+    \\mathrel{\\widetilde{\\in}} in one <mo>.
     """
-    inner = re.sub(r"(<mrow[^>]*>)([^<]+)</mrow>", token, m.group(1)).strip()
-    if m.group(2):
-        return f"<msup><mrow>{inner}</mrow>{MINUS_ONE}</msup>"
-    return inner
+    return re.sub(r"(<mrow[^>]*>)([^<]+)</mrow>", token, m.group(1)).strip()
 
 
 FIXES = [
-    (re.compile(rf"<(?:mi|mo)\b[^>]*>\s*((?:{BARE_SCRIPT})+)(−1)?\s*</(?:mi|mo)>"), unwrap_script),
-    # More inverses that lost their superscript: "p−1" and "(–)−1".
-    (re.compile(r"<mi>(\w)−1</mi>"), rf"<msup><mi>\1</mi>{MINUS_ONE}</msup>"),
-    (re.compile(r"<mstyle([^>]*)>\s*\(((?:(?!</?math\b|\().)*?)\)−1\s*</mstyle>", re.S),
-     rf"<msup><mstyle\1><mo stretchy='false'>(</mo>\2<mo stretchy='false'>)</mo></mstyle>{MINUS_ONE}</msup>"),
+    (re.compile(rf"<(?:mi|mo)\b[^>]*>\s*((?:{BARE_SCRIPT})+)\s*</(?:mi|mo)>"), unwrap_script),
     # make4ht's mathmlfixes DOM filter adds an empty rowlines attribute to
     # every aligned environment without horizontal rules; empty is invalid.
     (re.compile(r"""\s+rowlines=(['"])\1"""), ""),
