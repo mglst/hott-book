@@ -151,6 +151,20 @@ Files:
 - **Cover.** `postprocess.py` (`add_cover`) adds `epub/cover.jpg` and declares it as the cover. It is
   `hott-cover.png` scaled to 1600px wide and converted from Adobe RGB to sRGB, which keeps the EPUB
   small. `opt-no-cover` stays, because the LaTeX cover depends on a fixed page size.
+- **Torus on the title page.** The book's `torus-lores-bw.png` is black on transparent, so it vanished
+  in dark themes. `postprocess.py` (`torus`) replaces it with `epub/torus.svg`, inlined in the text
+  colour and wrapped in a table so that Books opens it on tap. `epub/torus-svg.py` made the SVG by
+  reading the symbol in each tile of `torus-hires-bw.png`; the build does not run it. As in the PDFs,
+  it fills the text width and the copyright notice starts a new page. That takes both `break-after:column`
+  and `break-before:page`, since column layouts ignore `page`. The empty `<div>` between them is needed:
+  at a single break, Chrome lets `page` win and then ignores it. The box around the SVG is there because
+  Books forces `max-height:95%` on every `<svg>`, which shrank the torus to about 200px wide.
+- **Title page alignment.** tex4ht ignores `\centering`, so `postprocess.py` wraps the title, subtitle
+  and authors in `<div class='titlepage'>`, which the .cfg centres.
+- **Appendix heading on the copyright page.** tex4ebook starts a new file at `\part` but not `\part*`,
+  so `\part*{Appendix}` landed in the title page's file. The .cfg adds the missing `\CutAt`.
+- **Links to Appendix A went nowhere.** tex4ht's `\label` anchor ends in the chapter counter (`1`), the
+  heading's in the printed number (`A`). The .cfg adds the anchor that `\label` expects.
 - make4ht's char table has U+207F shcode=14 (should be 110), which puts 0x0e in a section
   id. Patched in the .mk4.
 - `Make:match` commands receive a *filename*; wrap string transforms with
@@ -170,7 +184,7 @@ Files:
 
 ## Status (2026-12-25)
 
-- epubcheck is down to 17 errors.
+- epubcheck is down to 17 errors (14 on 2026-12-26, after fixing the links to Appendix A).
 - At 322px (a phone in Apple Books) 56 of 1296 displays are still too wide: 24 diagrams, 23
   formulas at the 60% floor, and 9 whose width was underestimated. Tapping opens them.
 

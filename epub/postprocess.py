@@ -17,6 +17,10 @@ import zipfile
 # hott-cover.png, scaled to 1600px wide and converted from Adobe RGB to sRGB.
 COVER = pathlib.Path(__file__).with_name("cover.jpg")
 
+# The title page's torus as SVG, made by torus-svg.py.
+TORUS = pathlib.Path(__file__).with_name("torus.svg")
+TORUS_IMG = re.compile(r"""<p\b[^>]*>\s*<img\b[^>]*?\bsrc=(['"])(torus-lores-bw\.png)\1[^>]*?/>\s*</p>\s*<p\b""")
+
 # One <math> element, not crossing into the next one.
 MATH = r"<math\b(?:(?!</math>).)*</math>"
 # A formula with an opening quote before it (an HTML comment from tex4ht may sit
@@ -198,6 +202,33 @@ def plain_nav(m):
     return re.sub(r"</?span\b[^>]*>", "", m.group(0))
 
 
+def torus():
+    """Return the title page's torus, in the text colour.
+
+    The book's PNG is black on transparent, so it vanished in dark themes. The
+    table lets Apple Books open the picture on tap (see wrap_display).
+
+    As in the PDFs, it fills the text width and the copyright notice starts a
+    new page. Readers that paginate with CSS columns ignore `page` breaks, and
+    others ignore `column`, so use both. The empty <div> keeps them apart: at a
+    single break, Chrome lets `page` win and then ignores it. Ends with the start
+    of the notice's <p> tag, which TORUS_IMG also matches.
+
+    Books forces `max-height: 95%` on every <svg>, which in a table cell came to
+    95% of the default 150px. So the SVG sits in a box whose height is set by the
+    page width: 75.72% is the picture's height/width (4590/6381) divided by 0.95.
+    The 97vh limit keeps the picture under about 70% of the screen height.
+    """
+    svg = TORUS.read_text(encoding="utf-8").strip()
+    svg = svg.replace("<svg ", "<svg fill='currentColor' role='img' class='diagram' "
+                      "style='position:absolute;top:0;left:0;width:100%;height:95%' "
+                      "aria-label='A torus made of the symbols Σ, Π, λ, × and ≃' ", 1)
+    svg = re.sub(r"(\bid='|href='#)", r"\1torus-", svg)
+    return (f"<table class='torus' role='presentation' style='width:100%;margin:1.5em 0;break-inside:avoid;break-after:column'>"
+            "<tr><th><div style='max-width:97vh;margin:0 auto'>"
+            f"<div style='position:relative;height:0;padding-bottom:75.72%'>{svg}</div></div></th></tr></table>\n<div></div>\n<p style='break-before:page'")
+
+
 def fix_xhtml(path, inlined):
     text = path.read_text(encoding="utf-8")
     new = NAV_TOC.sub(plain_nav, apply_fixes(text))
@@ -210,6 +241,14 @@ def fix_xhtml(path, inlined):
     new = DISPLAY.sub(wrap_display, new)
     new = fit_displays(new)
     new = IMG_SVG.sub(repl, new)
+    if path.name == "hott-epub.xhtml":
+        new, count = TORUS_IMG.subn(lambda m: torus(), new)
+        if count != 1:
+            sys.exit(f"{path}: expected the torus image once, found {count}")
+        # The title, subtitle and authors, up to the torus; centred by the .cfg.
+        new = re.sub(r"(<body[^>]*>)(.*?)(?=<table class='torus')",
+                     r"\1<div class='titlepage'>\2</div>\n", new, count=1, flags=re.S)
+        inlined.add("torus-lores-bw.png")
     if new != text:
         path.write_text(new, encoding="utf-8")
     return "<svg" in new
